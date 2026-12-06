@@ -1,0 +1,40 @@
+# The Python package: built by maturin from the Rust crate in this directory (Cargo.toml) and the Python code in
+# python/tenslib/. `make develop` builds it into the virtual environment .venv; `maturin build --release` makes a
+# wheel. The wheels are abi3: one wheel serves every CPython from 3.10 on.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "tenslib"
+dynamic = ["version"]
+description = "Running language models, from Python. This early release has the tokenizers: text to a model's token ids and back, from a GGUF file or a Hugging Face directory."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+# THIRD-PARTY-LICENSES.txt: the notices of the Rust crates compiled into the wheels (tools/third_party.py), among them
+# tenstok's, for llama.cpp's tables and Unicode's data.
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD-PARTY-LICENSES.txt"]
+dependencies = []
+keywords = ["tokenizer", "gguf", "llm", "bpe", "sentencepiece"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Linguistic",
+]
+
+[project.urls]
+Repository = "https://github.com/tenslib/tenslib-python"
+Changelog = "https://github.com/tenslib/tenslib-python/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# The tests compare with Hugging Face's tokenizers library where it reads the same file.
+test = ["pytest", "tokenizers"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "tenslib._native"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

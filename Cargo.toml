@@ -1,0 +1,25 @@
+[package]
+name = "tenslib-python"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.99"
+description = "tenslib for Python: the tokenizers of language models, from a GGUF file or a Hugging Face directory."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+# The tokenizers. Named by its crates.io version, as the wheels are built from crates.io alone.
+tenstok = "0.3.0"
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
