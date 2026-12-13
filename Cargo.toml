@@ -1,9 +1,9 @@
 [package]
 name = "tenslib-python"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-description = "tenslib for Python: the tokenizers of language models, from a GGUF file or a Hugging Face directory."
+description = "tenslib for Python: language models run in process (chat, tools, structured output, embeddings), from GGUF files and Hugging Face directories."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -11,9 +11,21 @@ publish = false
 name = "_native"
 crate-type = ["cdylib"]
 
+[features]
+default = ["cuda"]
+# NVIDIA GPUs. Needs no CUDA toolkit to build and no GPU to run: the kernels are PTX the driver compiles, and
+# without NVIDIA's driver the models run on the CPU.
+cuda = ["tenslib/cuda", "tensserve/cuda"]
+
 [dependencies]
-# The tokenizers. Named by its crates.io version, as the wheels are built from crates.io alone.
-tenstok = "0.3.0"
+# The models, with downloads from the Hugging Face Hub; the tokenizers are its re-exported tenstok
+# (`tenslib::tokenizer`). Until tenslib's first release on crates.io these name gitea's mains by commit, as the tens
+# libraries name each other between releases; the release names crates.io's versions.
+tenslib = { version = "0.1.0", features = ["hub"] }
+# The OpenAI-compatible chat, embeddings and reranking over a tenslib session (the engine `tensrun serve` uses), and
+# the API's types it takes and gives.
+tensserve = { version = "0.1.0" }
+serde_json = "1"
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 
 [lints.rust]

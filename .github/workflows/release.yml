@@ -3,12 +3,15 @@
 # same files published on PyPI as the package `tenslib`.
 #
 # - Wheels are abi3 (one serves CPython 3.10 and later) for x86-64 and AArch64 Linux (manylinux), macOS on Apple
-#   silicon and on Intel, and x86-64 Windows. Each is installed and its tests run on its own kind of machine, but for
-#   the Intel macOS wheel, which is built on Apple silicon and not run.
+#   silicon and on Intel, and x86-64 Windows. Each is installed and its tests run on its own kind of machine (the
+#   tests write a tiny model and run it), but for the Intel macOS wheel, which is built on Apple silicon and not run.
+#   The macOS wheels are built without the `cuda` feature: there are no NVIDIA GPUs there, and its kernels would
+#   make each wheel larger for nothing.
 # - PyPI takes the files by trusted publishing: no token is kept here. PyPI must name this repository, this workflow
 #   (release.yml) and the environment `pypi` as the project's trusted publisher (PyPI: Account, Publishing,
 #   "Add a new pending publisher"). Nothing reaches PyPI unless every wheel's tests passed and the Release was made.
-# - A tag whose push made no run can be released by hand: Actions, "release", "Run workflow", with the tag.
+# - A tag whose push made no run can be released by hand: Actions, "release", "Run workflow", with the tag. With
+#   "publish" off, a run builds and tests every platform and stops there: a rehearsal, on a branch, before tagging.
 name: release
 on:
   push:
@@ -16,8 +19,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "The tag to release (v0.1.0)"
+        description: "The tag to release (v0.1.0), or for a rehearsal any branch or commit"
         required: true
+      publish:
+        description: "Publish (the Release, and the registries); off for a rehearsal: build and test only"
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -26,11 +33,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64, manylinux: auto, test: true }
-          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto, test: true }
-          - { os: macos-latest, target: aarch64, test: true }
-          - { os: macos-latest, target: x86_64, test: false }
-          - { os: windows-latest, target: x64, test: true }
+          - { os: ubuntu-latest, target: x86_64, manylinux: auto, features: "", test: true }
+          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto, features: "", test: true }
+          - { os: macos-latest, target: aarch64, features: "--no-default-features", test: true }
+          - { os: macos-latest, target: x86_64, features: "--no-default-features", test: false }
+          - { os: windows-latest, target: x64, features: "", test: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -48,7 +55,7 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           rust-toolchain: ${{ steps.toolchain.outputs.channel }}
-          args: --release --out dist
+          args: --release --out dist ${{ matrix.features }}
       - uses: actions/setup-python@v5
         if: matrix.test
         with:
@@ -80,6 +87,7 @@ jobs:
           path: dist
   release:
     needs: [wheels, sdist]
+    if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

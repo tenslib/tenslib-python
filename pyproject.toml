@@ -8,7 +8,7 @@ build-backend = "maturin"
 [project]
 name = "tenslib"
 dynamic = ["version"]
-description = "Running language models, from Python. This early release has the tokenizers: text to a model's token ids and back, from a GGUF file or a Hugging Face directory."
+description = "Language models run in your own Python process: chat with streaming, tools and structured output, embeddings and reranking, from GGUF files and Hugging Face directories, on the CPU or an NVIDIA GPU."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
@@ -16,7 +16,7 @@ license = "MIT OR Apache-2.0"
 # tenstok's, for llama.cpp's tables and Unicode's data.
 license-files = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD-PARTY-LICENSES.txt"]
 dependencies = []
-keywords = ["tokenizer", "gguf", "llm", "bpe", "sentencepiece"]
+keywords = ["llm", "gguf", "inference", "chat", "embeddings", "tokenizer", "cuda"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Rust",
