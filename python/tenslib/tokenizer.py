@@ -6,7 +6,7 @@
 >>> tok.decode(ids)
 'Hello, world!'
 
-From a GGUF file the ids are the ones llama.cpp gives for the file's vocabulary; from a ``tokenizer.json`` they are
+From a GGUF file the ids are the ones the file's vocabulary and tokenizer type give; from a ``tokenizer.json`` they are
 the ones Hugging Face's tokenizers library gives, with what the files beside it (``tokenizer_config.json``) change.
 The work is done in Rust (the crate tenstok), with Python's lock let go of meanwhile.
 
