@@ -173,11 +173,16 @@ FOREVER = {"max_tokens": 100000, **LETTERS}
 
 
 def test_a_stream_closed_from_another_thread_stops(model):
+    # A whole reply (until the context is full) measured first, since a fixed timer would race it on a fast machine;
+    # the stream is then closed from another thread a tenth of that time in, while this one waits for a piece.
+    began = time.monotonic()
+    whole_pieces = sum(1 for _ in model.chat("Hello", stream=True, **FOREVER))
+    whole = time.monotonic() - began
     stream = model.chat("Hello", stream=True, **FOREVER)
     seen = []
-    threading.Timer(0.2, lambda: (seen.append(stream.reply), stream.close())).start()
+    threading.Timer(whole / 10, lambda: (seen.append(stream.reply), stream.close())).start()
     pieces = sum(1 for _ in stream)
-    assert 0 < pieces < 100000
+    assert 0 < pieces < whole_pieces, (pieces, whole_pieces)
     assert seen == [None] and stream.reply is None
     assert model.chat("Hello", max_tokens=3, **LETTERS).usage["completion_tokens"] == 3
 
