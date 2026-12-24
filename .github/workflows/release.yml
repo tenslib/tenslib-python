@@ -63,7 +63,7 @@ jobs:
       - name: the wheel installed, and the tests
         if: matrix.test
         run: |
-          python -m pip install --quiet pytest tokenizers
+          python -m pip install --quiet pytest "tokenizers<1"
           python -m pip install --no-index --find-links dist tenslib
           python -m pytest -q -rs
       - uses: actions/upload-artifact@v4

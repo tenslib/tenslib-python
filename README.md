@@ -1,8 +1,6 @@
 # tenslib
 
-Language models, run in your own Python process: chat with streaming, tool calls and structured output, embeddings
-and reranking, from GGUF files and Hugging Face model directories, on the CPU or an NVIDIA GPU. Requests and replies
-take the shape of OpenAI's API, so what you know from it carries over, with no server in between.
+Run language models inside your own Python program. There's no server to set up: open a model file and talk to it.
 
 ```bash
 pip install tenslib
@@ -21,23 +19,24 @@ for piece in model.chat("Tell me a short story", stream=True):    # a string is 
     print(piece.text, end="", flush=True)
 ```
 
-- **OpenAI's request, in process:** `chat` takes the fields of OpenAI's chat completions by their names (`messages`,
-  `max_tokens`, `temperature`, `seed`, `stop`, `tools`, `tool_choice`, `response_format`, ...); a `Reply` has
-  `content`, `reasoning`, `tool_calls` (OpenAI's form), `finish_reason` and `usage`.
-- **Tools and structured output:** a model calls your tools in the format its own chat template defines, and a JSON
-  schema (`response_format`) holds a reply to its form, by a grammar, whatever the model.
-- **Streaming:** `stream=True` gives `Piece`s as they are generated (`"answer"`, `"reasoning"`, `"tool_call"`);
-  leaving the loop stops the generation, and Ctrl-C stops a reply.
-- **Embeddings and reranking:** `model.embed(["text", ...])` for embedding models (BERT-style encoders, Qwen3
-  Embedding and other pooling models), `model.rerank(query, documents)` for rerankers.
-- **The Hugging Face Hub:** `Model.pull("org/name:Q4_K_M")` downloads into the Hugging Face cache, shared with
-  huggingface_hub (resumed, each file checked), and opens a copy already there without the network.
-- **GPUs without setup:** an NVIDIA GPU is used where there is one; it needs only NVIDIA's driver, no CUDA toolkit.
-  `device="cpu"` keeps to the CPU.
-- **Exact or fast:** `mode="exact"` computes in float32 throughout, the same reply on every machine; `"fast"`, the
-  default, rounds activations to 8 bits for speed; `"fp4"` reads prompts in 4 bits on RTX 50 series GPUs.
-- **Threads:** Python's lock is let go of while a model works; one request runs at a time on a model, and others
-  wait their turn.
+It uses your NVIDIA graphics card if you have one, and your processor if not. You only need NVIDIA's normal driver, not the CUDA toolkit.
+
+If you've used OpenAI's API you'll recognise it, as requests and replies look the same.
+
+- **Models** come from a GGUF file, a Hugging Face model folder, or straight from Hugging Face by name.
+- **Chat** takes the same settings as OpenAI's (`messages`, `max_tokens`, `temperature`, `seed`, `stop`, `tools`, `tool_choice`, `response_format` and so on).
+  A reply has `content`, `reasoning`, `tool_calls`, `finish_reason` and `usage`.
+- **Replies as they're written:** `stream=True` gives you pieces (`"answer"`, `"reasoning"` or `"tool_call"`). Leave the loop, or press Ctrl-C, to stop
+  the model.
+- **Tools and JSON answers** work with any chat model. With a JSON schema, the model can only write JSON that fits.
+- **Embeddings and reranking,** with models made for them: `model.embed(["text", ...])` and `model.rerank(query, documents)`.
+- **Downloads** go in the same place as Hugging Face's own tools use, so nothing gets downloaded twice. They carry on if they're cut off, and every file is
+  checked. A model you already have opens without going online.
+- **Fast or exact:** fast is the default. `mode="exact"` gives the same reply on every computer, only slower. `"fp4"` reads prompts in 4 bits, on an RTX 50 series card.
+  `device="cpu"` leaves the graphics card alone.
+- **Other Python threads keep running** while a model works. Each model does one request at a time, and others wait their turn.
+
+## What's in it
 
 | `tenslib.Model(path, ...)` | |
 |---|---|
@@ -48,11 +47,17 @@ for piece in model.chat("Tell me a short story", stream=True):    # a string is 
 | `info`, `tokenizer` | what the model is (device, context, warnings); its `Tokenizer` |
 | `Model.pull(name, ...)`, `tenslib.pull(name)` | open by Hub name (the cache first); download (the Hub's latest) |
 
-Errors: `tenslib.RequestError` (a `ValueError`) for a request the model refuses, with OpenAI's `status`, `type`,
-`param` and `code`; `tenslib.TenslibError` for a model that cannot be opened or run; a file that cannot be read is an
-`OSError` (a missing one `FileNotFoundError`).
+If something goes wrong you get:
 
-### The tokenizers on their own
+- `tenslib.RequestError` (a `ValueError`) if the model can't do what you asked, with OpenAI's `status`, `type`, `param` and `code`
+- `tenslib.TenslibError` if the model can't be opened or run
+- an `OSError` if the file can't be read (`FileNotFoundError` if it isn't there)
+
+It works with Python 3.10 and later on Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, and doesn't need any other Python package.
+
+## Just the tokenizer
+
+If you only want to turn text into tokens, or count them, you don't need to load the model:
 
 ```python
 from tenslib.tokenizer import Tokenizer
@@ -62,36 +67,28 @@ ids = tok.encode("Hello, world!")       # the model's special tokens added (a BO
 print(len(ids), tok.decode(ids, remove_special=True))
 ```
 
-- **From a GGUF file:** the vocabulary in the file's metadata, tokenized as the GGUF format's tokenizer types define
-  (byte-level BPE with each of its pre-tokenizers, SentencePiece-style, Unigram, WordPiece), without loading the model's weights.
-- **From a Hugging Face directory:** `tokenizer.json` as Hugging Face's tokenizers library runs it, with what
-  `tokenizer_config.json` and the files beside it change (the BOS and EOS tokens, the end of a reply).
-- **A user's text stays text:** `encode(text, parse_special=False)`, the default, reads `<|im_end|>` in the text as
-  ordinary characters; `parse_special=True` reads it as the control token, for text a chat template wrote.
-- `decode_bytes`, `piece`, `token_text`, `token_id`, `bos`, `eos`, `end_of_generation`, `len(tok)`, `warnings`, and
-  `stream()` for the text of a reply as its tokens arrive. A tokenizer that cannot be used is a `TokenizerError`.
+- It opens a GGUF file, a Hugging Face model folder, or a `tokenizer.json`. The tokens are the ones the model was trained with, and the settings in the
+  files beside a `tokenizer.json` are used too.
+- `<|im_end|>` in your text is treated as ordinary characters, so people can't slip control tokens in. For text that a chat template wrote, use
+  `parse_special=True`.
+- There's also `decode_bytes`, `piece`, `token_text`, `token_id`, `bos`, `eos`, `end_of_generation`, `len(tok)`, `warnings`, and `stream()` for reading a
+  reply as its tokens arrive.
+- If a tokenizer can't be used you get a `TokenizerError`.
 
-Wheels for CPython 3.10 and later on Linux (x86-64, AArch64), macOS (Apple silicon and Intel) and Windows; no other
-Python package is needed.
+## What it doesn't do yet
 
-## What it does not do
+It can't look at pictures (models that can will still work with text), work on several requests at the same time, or give you log probabilities. The tokenizer does one text at a time (no pairs, padding or truncation), and can't be trained. If you ask for
+something it can't do, it tells you.
 
-Pictures (models that read images run without them here), several requests computed together, and log
-probabilities are not in this release. The tokenizers encode one text at a time (no pairs, padding or truncation)
-and do not train. What is not covered is refused with a message that names it.
+## The rest of the project
 
-## The rest of tenslib
+This is built on [tenslib](https://github.com/tenslib/tenslib), a Rust library, and a spare time project I started to learn how language models work. There's also
+[tenslib for Node](https://github.com/tenslib/tenslib-node), and [tensrun](https://github.com/goldnode/tensrun) if you'd like a chat program, or a server with the same API.
 
-tenslib's libraries are written in Rust ([the tenslib organisation](https://github.com/tenslib)); this package gives
-Python their models and tokenizers. A server with the same API is `tensrun serve`
-([tensrun](https://github.com/goldnode/tensrun)), and Node has [tenslib for Node](https://github.com/tenslib/tenslib-node).
+## Working on it
 
-## Checks
-
-`make check`: formatting, the ASCII rule, clippy, and the package built into `.venv` with its tests. The tests write
-the files they read: tokenizer files, compared with Hugging Face's tokenizers library where that reads the same file,
-and a tiny model with random weights, whose replies say nothing but show what the package does with them (streams,
-tool calls, JSON schemas, errors, the Hugging Face cache).
+`make check` runs everything: formatting, clippy, building the package into `.venv`, and the tests. The tests make their own files, including a tiny model with
+random weights. It talks nonsense, but it shows that everything round it works. The tokenizers are compared with Hugging Face's own library.
 
 ## Licence
 

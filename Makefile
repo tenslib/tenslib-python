@@ -33,7 +33,7 @@ clippy:
 
 $(VENV)/bin/maturin:
 	$(PYTHON) -m venv $(VENV)
-	$(VENV)/bin/pip install --quiet maturin pytest tokenizers
+	$(VENV)/bin/pip install --quiet maturin pytest "tokenizers<1"
 
 venv: $(VENV)/bin/maturin
 
