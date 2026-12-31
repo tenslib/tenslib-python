@@ -820,9 +820,9 @@ dependencies = [
 
 [[package]]
 name = "tenschat"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f4fb0234b3e38a0a24ba01b16e85a2e9e1cb4b15abc00fb26cb4b832241a0d6"
+checksum = "54b00c2e102440002ea6eb6c821a7e9ef6f22ce2fe1dbd7519b58c01f692b863"
 dependencies = [
  "chrono",
  "minijinja",
@@ -887,7 +887,7 @@ dependencies = [
 
 [[package]]
 name = "tenslib-python"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "pyo3",
  "serde_json",

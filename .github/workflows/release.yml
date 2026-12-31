@@ -121,8 +121,13 @@ jobs:
             exit 1
           fi
           ls dist
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
+          # Files once released stay as they are: a second run builds others with the same contents and other checksums, and PyPI
+          # takes a version once only. (A failed upload to PyPI is tried again with "Re-run failed jobs" of the same run.)
+          if [ -n "$(gh release view "$TAG" --json assets --jq '.assets[].name' 2> /dev/null)" ]; then
+            echo "$TAG is released already: nothing to do. For a failed upload to PyPI, re-run the failed job of its first run." >&2
+            exit 1
+          elif gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*
           else
             gh release create "$TAG" --verify-tag --title "tenslib-python $version" --notes-file "$RUNNER_TEMP/notes.md" dist/*
           fi

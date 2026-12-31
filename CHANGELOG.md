@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+Tools with Gemma models, and those made from them:
+
+- A tool without parameters can be called. The request failed before (`none of 2 steps follows`).
+- An argument that is itself an object arrives whole. It could be cut short, so that `arguments` was not JSON.
+- An optional argument can be given wherever it stands among the others.
+
 ## 0.2.0
 
 Built on tenslib 0.6.5 (0.1.0 had tenslib 0.1.0). What that brings, in short; tenslib's own changelog has the figures:
