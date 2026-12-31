@@ -2,11 +2,15 @@
 call gives, the streams, the errors. Its replies are nonsense; the tests look at what the package does with them."""
 
 import _thread
+import base64
 import json
 import os
 import shutil
 import threading
 import time
+import urllib.error
+import urllib.request
+import warnings
 
 import pytest
 
@@ -136,6 +140,135 @@ def test_messages_must_be_a_list_or_a_string(model):
         model.chat({"role": "user", "content": "Hello"})
 
 
+def test_a_draft_guesses_ahead_and_the_exact_reply_is_the_same(tiny_model):
+    # The model as its own draft: every guess of its is right. (On the CPU the exact mode may leave a draft unused, and says so.)
+    alone = Model(tiny_model, device="cpu", mode="exact").chat("Hello", max_tokens=20, temperature=0)
+    drafted = Model(tiny_model, device="cpu", mode="exact", draft=tiny_model, draft_max=2)
+    assert drafted.chat("Hello", max_tokens=20, temperature=0).content == alone.content
+    # A model without a block of its own for guessing runs without one, and says so.
+    without = Model(tiny_model, device="cpu", mtp=True)
+    assert any("mtp" in w.lower() or "next-token" in w.lower() for w in without.info["warnings"]), without.info
+    assert without.chat("Hello", max_tokens=3, **LETTERS).usage["completion_tokens"] == 3
+
+
+def test_tensruns_names_for_options_work(tiny_model):
+    assert Model(tiny_model, device="cpu", ctx=64).info["context"] == Model(tiny_model, device="cpu", context=64).info["context"]
+    with pytest.raises(TypeError, match="the same option"):
+        Model(tiny_model, device="cpu", ctx=64, context=64)
+    with pytest.raises(FileNotFoundError):
+        Model(tiny_model, device="cpu", mmproj="missing.gguf")
+    with pytest.raises(TenslibError, match="gpu_memory"):
+        Model(tiny_model, device="cpu", gpu_memory=-1)
+
+
+def ask(url, path, body=None, key=None):
+    """A request to a server: its status and its body as text."""
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+    request = urllib.request.Request(url + path, data=json.dumps(body).encode() if body else None, headers=headers)
+    # No proxy of the machine's settings: the server is on this one.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=60) as answer:
+            return answer.status, answer.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def test_a_served_model_answers_as_the_model_does(tiny_model):
+    model = Model(tiny_model, device="cpu", mode="exact", id="tiny", prompt_cache=0.1)
+    body = {"messages": [{"role": "user", "content": "Hello"}], "max_tokens": 8, "temperature": 0}
+    with model.serve(port=0) as server:
+        assert server.running and server.url.startswith("http://127.0.0.1:") and not server.url.endswith(":0")
+        status, text = ask(server.url, "/v1/chat/completions", body)
+        assert status == 200
+        # The same reply from Python, with the server still there.
+        assert json.loads(text)["choices"][0]["message"]["content"] == model.chat("Hello", max_tokens=8, temperature=0).content
+        assert [m["id"] for m in json.loads(ask(server.url, "/v1/models")[1])["data"]] == ["tiny"]
+        assert "<html" in ask(server.url, "/")[1]
+        port = int(server.url.rsplit(":", 1)[1])
+        with pytest.raises(OSError):
+            model.serve(port=port)
+    assert not server.running and "closed" in repr(server)
+    with pytest.raises(OSError):
+        ask(server.url, "/v1/models")
+    # The port is free again, and a key and no page are as asked for.
+    with model.serve(port=port, api_key="secret", chat_page=False) as server:
+        assert ask(server.url, "/v1/chat/completions", body)[0] == 401
+        assert ask(server.url, "/v1/chat/completions", body, key="secret")[0] == 200
+        assert ask(server.url, "/", key="secret")[0] == 404
+
+
+def test_waiting_for_a_server_ends_with_ctrl_c_or_its_close(model):
+    server = model.serve(port=0)
+    threading.Timer(0.2, _thread.interrupt_main).start()
+    with pytest.raises(KeyboardInterrupt):
+        server.wait()
+    server.wait()
+    assert not server.running
+    server = model.serve(port=0)
+    threading.Timer(0.2, server.close).start()
+    server.wait()
+    assert not server.running
+
+
+def test_serving_to_other_computers_without_a_key_is_warned_of(model):
+    from tenslib.model import _this_computer
+
+    assert [_this_computer(h) for h in ("localhost", "127.0.0.1", "127.1.2.3", "::1", "0.0.0.0", "::", "192.168.0.2", "a.example")] == [
+        True, True, True, True, False, False, False, False]
+    with pytest.raises(ValueError, match="empty key"):
+        model.serve(port=0, api_key="")
+    # As an error, so that nothing is opened to the network by a test.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(UserWarning, match="without an api_key"):
+            model.serve("0.0.0.0", 0)
+
+
+# A PNG of one red pixel.
+RED = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4z8AAAAMBAQD3A0FDAAAAAElFTkSuQmCC")
+
+
+def test_images_go_with_the_last_user_message(tmp_path):
+    from tenslib.model import _with_images
+
+    red = base64.b64decode(RED)
+    file = tmp_path / "red.png"
+    file.write_bytes(red)
+    asked = [{"role": "user", "content": "One"}, {"role": "assistant", "content": "Two"}, {"role": "user", "content": "Three"}]
+    part = {"type": "image_url", "image_url": {"url": "data:image/png;base64," + RED}}
+    for images in ([file], [str(file)], [red], file, red):
+        sent = _with_images(asked, images)
+        assert sent[:2] == asked[:2] and sent[2]["content"] == [part, {"type": "text", "text": "Three"}]
+    assert asked[2]["content"] == "Three"
+    assert _with_images(asked, [b"\xff\xd8..."])[2]["content"][0]["image_url"]["url"].startswith("data:image/jpeg;")
+    assert _with_images(asked, ()) is asked
+    with pytest.raises(ValueError, match="no user message"):
+        _with_images([{"role": "system", "content": "One"}], [red])
+
+
+def test_a_models_own_projector_is_found(tmp_path, tiny_model):
+    from tenslib.model import _own_projector
+
+    file = tmp_path / "model-Q4_K_M.gguf"
+    file.touch()
+    assert _own_projector(tmp_path) == tmp_path
+    with pytest.raises(FileNotFoundError, match="mmproj"):
+        _own_projector(file)
+    for name in ("mmproj-model-Q8_0.gguf", "mmproj-model-F16.gguf"):
+        (tmp_path / name).touch()
+        assert _own_projector(file).name == name
+    with pytest.raises(FileNotFoundError, match="mmproj"):
+        Model(tiny_model, device="cpu", projector=True)
+
+
+def test_a_model_without_a_projector_refuses_pictures(model, tmp_path):
+    with pytest.raises(RequestError):
+        model.chat("What is this?", images=[base64.b64decode(RED)], max_tokens=4)
+    with pytest.raises(FileNotFoundError):
+        model.chat("What is this?", images=[tmp_path / "missing.png"])
+
+
 def test_what_cannot_be_opened_is_said(tmp_path, tiny_model):
     with pytest.raises(FileNotFoundError):
         Model(tmp_path / "missing.gguf")
@@ -143,6 +276,15 @@ def test_what_cannot_be_opened_is_said(tmp_path, tiny_model):
         Model(tiny_model, device="tpu")
     with pytest.raises(TenslibError, match="mode"):
         Model(tiny_model, mode="fastest")
+    for option in ("projector", "draft"):
+        with pytest.raises(FileNotFoundError):
+            Model(tiny_model, device="cpu", **{option: tmp_path / "missing.gguf"})
+    with pytest.raises(ValueError, match="expert_store"):
+        Model(tiny_model, device="cpu", expert_store="some")
+    with pytest.raises(TenslibError, match="expert_store"):
+        Model(tiny_model, device="cpu", expert_store=-1.0)
+    with pytest.raises(TenslibError, match="at least one token"):
+        Model(tiny_model, device="cpu", draft=tiny_model, draft_max=0)
     broken = tmp_path / "broken.gguf"
     broken.write_bytes(b"GGUF" + b"\0" * 20)
     with pytest.raises(TenslibError):

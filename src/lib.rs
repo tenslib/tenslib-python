@@ -10,7 +10,8 @@
 //!   python/tenslib/                 the names Python code imports; requests and replies as dicts and objects
 //!     v
 //!   this module                     model.rs: models, through tensserve's engine (the path `tensrun serve`
-//!                                   takes); tokenizer.rs: tenstok's tokenizers. The GIL is let go of while
+//!                                   takes); server.rs: tensserve's HTTP server over one of
+//!                                   them; tokenizer.rs: tenstok's tokenizers. The GIL is let go of while
 //!                                   either works.
 //!     v
 //!   tenslib, tensserve, tenstok
@@ -19,6 +20,7 @@
 use pyo3::prelude::*;
 
 mod model;
+mod server;
 mod tokenizer;
 
 /// The module `tenslib._native`.
@@ -29,6 +31,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("TokenizerError", module.py().get_type::<tokenizer::TokenizerError>())?;
     module.add_class::<model::Model>()?;
     module.add_class::<model::ChatStream>()?;
+    module.add_class::<server::Server>()?;
     module.add_function(wrap_pyfunction!(model::pull, module)?)?;
     module.add_function(wrap_pyfunction!(model::set_errors, module)?)?;
     Ok(())

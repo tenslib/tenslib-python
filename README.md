@@ -19,7 +19,8 @@ for piece in model.chat("Tell me a short story", stream=True):    # a string is 
     print(piece.text, end="", flush=True)
 ```
 
-It uses your NVIDIA graphics card if you have one, and your processor if not. You only need NVIDIA's normal driver, not the CUDA toolkit.
+It uses your NVIDIA graphics card if you have one, or the graphics in an Apple silicon Mac, and your processor if not. For NVIDIA you only need the normal
+driver, not the CUDA toolkit.
 
 If you've used OpenAI's API you'll recognise it, as requests and replies look the same.
 
@@ -29,23 +30,44 @@ If you've used OpenAI's API you'll recognise it, as requests and replies look th
 - **Replies as they're written:** `stream=True` gives you pieces (`"answer"`, `"reasoning"` or `"tool_call"`). Leave the loop, or press Ctrl-C, to stop
   the model.
 - **Tools and JSON answers** work with any chat model. With a JSON schema, the model can only write JSON that fits.
+- **Pictures,** with a model that can see: `model.chat("What's in this?", images=["cat.jpg"])`, as PNG or JPEG. Open it with
+  `projector=True` to load the part that sees: it's in a Hugging Face folder, or in the `mmproj` file beside a GGUF. You can give that file's path instead.
+- **A server for other programs:** `with model.serve(port=8080) as server:` gives them OpenAI's API at `server.url + "/v1"`, and a page to chat on if you open
+  `server.url` in a browser. `model.serve().wait()` keeps going until you press Ctrl-C. Only your own computer can reach it unless you say otherwise.
 - **Embeddings and reranking,** with models made for them: `model.embed(["text", ...])` and `model.rerank(query, documents)`.
 - **Downloads** go in the same place as Hugging Face's own tools use, so nothing gets downloaded twice. They carry on if they're cut off, and every file is
   checked. A model you already have opens without going online.
 - **Fast or exact:** fast is the default. `mode="exact"` gives the same reply on every computer, only slower. `"fp4"` reads prompts in 4 bits, on an RTX 50 series card.
   `device="cpu"` leaves the graphics card alone.
+- **Models bigger than your graphics card** run partly on your processor. With an MoE model, the card keeps the experts it's using.
+- **Guessing ahead** makes replies faster when they repeat what's in the chat, and needs no setting up. You can also give it a smaller model to guess with
+  (`draft=`), or use a model's own guesser if its file has one (`mtp=True`). Those two are for NVIDIA cards: on the Mac I tried, a second model
+  made it slower.
 - **Other Python threads keep running** while a model works. Each model does one request at a time, and others wait their turn.
 
 ## What's in it
 
 | `tenslib.Model(path, ...)` | |
 |---|---|
-| `device`, `mode`, `context`, `gpu_memory_gb` | where and how it runs (`"auto"`, `"cpu"`, `"cuda:N"`; `"fast"`, `"exact"`, `"fp4"`) |
+| `device`, `mode`, `context`, `gpu_memory_gb` | where and how it runs (`"auto"`, `"cpu"`, `"cuda:N"`, `"metal"`; `"fast"`, `"exact"`, `"fp4"`) |
+| `projector` | the part that lets it see pictures: `True` for its own, or a file |
+| `draft`, `draft_max`, `mtp`, `expert_store` | a model to guess ahead with, and how many tokens at a time; the model's own guesser; the card's memory for an MoE model's experts (`"auto"`, `"off"` or GiB) |
+| `prompt_cache` | GiB of memory for remembering other conversations, if you switch between several (0 unless you set it) |
 | `chat_template`, `thinking`, `id` | a template in place of the model's; whether it reasons unasked; its name in replies |
-| `chat(messages, *, stream=False, **request)` | a `Reply`, or a `Stream` of `Piece`s whose `reply` is set at its end |
+| `chat(messages, *, images=(), stream=False, **request)` | a `Reply`, or a `Stream` of `Piece`s whose `reply` is set at its end |
+| `serve(host="127.0.0.1", port=8080, *, api_key=None, chat_page=True)` | a running `Server`, with `url`, `wait()` and `close()` |
 | `embed(input, **request)`, `rerank(query, documents)` | vectors; documents' scores, most relevant first |
 | `info`, `tokenizer` | what the model is (device, context, warnings); its `Tokenizer` |
 | `Model.pull(name, ...)`, `tenslib.pull(name)` | open by Hub name (the cache first); download (the Hub's latest) |
+
+If you know [tensrun](https://github.com/goldnode/tensrun), most options have the names you're used to:
+
+| tensrun | here |
+|---|---|
+| `--device`, `--mode`, `--draft`, `--draft-max`, `--mtp`, `--expert-store`, `--chat-template` | the same, with `_` for `-` (`chat_template` takes the template's text, not a file) |
+| `--ctx`, `--gpu-memory`, `--mmproj` | `context`, `gpu_memory_gb`, `projector`, or tensrun's own names |
+| `--temp`, `--top-p`, `--seed`, `--max-tokens` and so on | `temperature`, `top_p`, `seed`, `max_tokens`, given to `chat()` |
+| `tensrun serve --host --port --api-key` | `model.serve(host, port, api_key=...)`, for that one model |
 
 If something goes wrong you get:
 
@@ -77,7 +99,7 @@ print(len(ids), tok.decode(ids, remove_special=True))
 
 ## What it doesn't do yet
 
-It can't look at pictures (models that can will still work with text), work on several requests at the same time, or give you log probabilities. The tokenizer does one text at a time (no pairs, padding or truncation), and can't be trained. If you ask for
+It can't work on several requests at the same time, listen to sound or watch video, or give you log probabilities. The tokenizer does one text at a time (no pairs, padding or truncation), and can't be trained. If you ask for
 something it can't do, it tells you.
 
 ## The rest of the project

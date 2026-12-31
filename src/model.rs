@@ -39,11 +39,13 @@ use pyo3::prelude::*;
 use pyo3::types::PyType;
 use serde_json::{Value, json};
 use tenslib::hub::{Environment, Hub, HubRef, Located};
-use tenslib::session::{DeviceChoice, LOOKUP_TOKENS, Session, SessionOptions};
+use tenslib::session::{DeviceChoice, DraftOptions, ExpertStore, LOOKUP_TOKENS, Session, SessionOptions};
 use tensserve::tensapi::chat::ChatRequest;
 use tensserve::tensapi::embeddings::EmbeddingRequest;
 use tensserve::tensapi::rerank::RerankRequest;
 use tensserve::{Backend, EmbeddingEngine, Engine, Failure, Piece};
+
+use crate::server::Server;
 
 /// The error classes of `tenslib.errors` (`TenslibError` and `RequestError`), given by the package when it is
 /// imported ([`set_errors`]), so that the errors raised here are the ones Python code catches.
@@ -170,19 +172,38 @@ struct Opening {
     gpu_weight_bytes: Option<u64>,
     chat_template: Option<String>,
     thinking: Option<bool>,
+    /// The model's projector file (its vision tower), for requests with pictures.
+    projector: Option<PathBuf>,
+    /// A model that proposes tokens, and the most it proposes at a time.
+    draft: Option<(PathBuf, usize)>,
+    /// The most tokens the model's own MTP block proposes at a time.
+    mtp: Option<usize>,
+    expert_store: ExpertStore,
+    /// The memory for the keys and values of conversations the model moved on from.
+    prompt_cache_bytes: usize,
 }
 
-/// The device a name means: `auto`, `cpu`, `cuda` (the first GPU) or `cuda:N`.
+/// `gib` GiB in bytes, or what is wrong with it as an amount for `what`.
+fn gib(what: &str, gib: f64) -> Result<u64, String> {
+    if gib.is_finite() && gib >= 0.0 {
+        Ok((gib * f64::from(1u32 << 30)) as u64)
+    } else {
+        Err(format!("{what} {gib} is not an amount of memory"))
+    }
+}
+
+/// The device a name means: `auto`, `cpu`, `cuda` (the first GPU), `cuda:N` or `metal`.
 fn device(name: &str) -> Result<DeviceChoice, String> {
     match name {
         "auto" => Ok(DeviceChoice::Auto),
         "cpu" => Ok(DeviceChoice::Cpu),
         "cuda" => Ok(DeviceChoice::Cuda(0)),
+        "metal" => Ok(DeviceChoice::Metal),
         _ => name
             .strip_prefix("cuda:")
             .and_then(|n| n.parse().ok())
             .map(DeviceChoice::Cuda)
-            .ok_or_else(|| format!("device {name:?}: auto, cpu, cuda or cuda:N")),
+            .ok_or_else(|| format!("device {name:?}: auto, cpu, cuda, cuda:N or metal")),
     }
 }
 
@@ -211,8 +232,14 @@ fn open(path: &Path, id: &str, how: &Opening) -> Result<(Arc<dyn Backend>, About
         precision,
         fp4_prompts: how.mode == "fp4",
         // As tensrun: prompt lookup and draft tables propose, and the cache is Q8_0 where it can be (F16, quietly,
-        // where it cannot). The replies are the model's own either way.
-        lookup: Some(LOOKUP_TOKENS),
+        // where it cannot). The replies are the model's own either way. A draft model or the MTP block proposes where
+        // it is asked for, in place of prompt lookup.
+        lookup: (how.draft.is_none() && how.mtp.is_none()).then_some(LOOKUP_TOKENS),
+        draft: how.draft.clone().map(|(path, max_tokens)| DraftOptions { path, parts: Vec::new(), max_tokens }),
+        mtp: how.mtp,
+        projector: how.projector.clone(),
+        expert_store: how.expert_store,
+        prompt_cache_bytes: how.prompt_cache_bytes,
         cache_types: (q8, q8),
         cache_types_preferred: true,
         ..SessionOptions::default()
@@ -261,10 +288,14 @@ impl Model {
     /// `id`. `device`: `auto`, `cpu`, `cuda` or `cuda:N`; `mode`: `fast`, `exact` or `fp4`; `context`: the context
     /// length in tokens (the model's own, fitted to the GPU, when None); `gpu_memory_gb`: the most GPU memory for
     /// the weights; `chat_template`: a Jinja template in place of the model's; `thinking`: the template's
-    /// `enable_thinking` when a request does not say.
+    /// `enable_thinking` when a request does not say; `projector`: the model's projector file, for pictures; `draft`: a
+    /// smaller model that proposes up to `draft_max` tokens at a time; `mtp`: how many the model's own MTP block proposes;
+    /// `expert_store`: GiB of GPU memory for the experts in use (0 for none), chosen when None; `prompt_cache`: GiB of the
+    /// computer's memory for the conversations the model moved on from.
     #[new]
     #[pyo3(signature = (path, id, *, device = "auto", mode = "fast", context = None, gpu_memory_gb = None,
-        chat_template = None, thinking = None))]
+        chat_template = None, thinking = None, projector = None, draft = None, draft_max = 3, mtp = None,
+        expert_store = None, prompt_cache = 0.0))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -276,14 +307,27 @@ impl Model {
         gpu_memory_gb: Option<f64>,
         chat_template: Option<String>,
         thinking: Option<bool>,
+        projector: Option<PathBuf>,
+        draft: Option<PathBuf>,
+        draft_max: usize,
+        mtp: Option<usize>,
+        expert_store: Option<f64>,
+        prompt_cache: f64,
     ) -> PyResult<Self> {
-        if !path.exists() {
-            return Err(PyFileNotFoundError::new_err((2, "No such file or directory", path.display().to_string())));
+        for file in [Some(&path), projector.as_ref(), draft.as_ref()].into_iter().flatten() {
+            if !file.exists() {
+                let name = file.display().to_string();
+                return Err(PyFileNotFoundError::new_err((2, "No such file or directory", name)));
+            }
         }
-        let gpu_weight_bytes = match gpu_memory_gb {
-            Some(gib) if gib.is_finite() && gib >= 0.0 => Some((gib * f64::from(1u32 << 30)) as u64),
-            Some(gib) => return Err(error(py, format!("gpu_memory_gb {gib} is not an amount of memory"))),
-            None => None,
+        if draft_max == 0 || mtp == Some(0) {
+            return Err(error(py, "draft_max and mtp: at least one token at a time"));
+        }
+        let gpu_weight_bytes = gpu_memory_gb.map(|n| gib("gpu_memory_gb", n)).transpose().map_err(|e| error(py, e))?;
+        let expert_store = match expert_store.map(|n| gib("expert_store", n)).transpose().map_err(|e| error(py, e))? {
+            None => ExpertStore::Auto,
+            Some(0) => ExpertStore::Off,
+            Some(bytes) => ExpertStore::Bytes(bytes),
         };
         if context == Some(0) {
             return Err(error(py, "context 0: a model needs a context of at least one token"));
@@ -295,11 +339,22 @@ impl Model {
             gpu_weight_bytes,
             chat_template,
             thinking,
+            projector,
+            draft: draft.map(|path| (path, draft_max)),
+            mtp,
+            expert_store,
+            prompt_cache_bytes: gib("prompt_cache", prompt_cache).map_err(|e| error(py, e))? as usize,
         };
         let opened = py
             .detach(|| caught(|| open(&path, &id, &how), |panic| Unopened::Other(format!("tenslib failed: {panic}"))));
         let (backend, about) = opened.map_err(|why| unopened(py, why))?;
         Ok(Model { backend, id, path, about })
+    }
+
+    /// Serves the model at `address` (`127.0.0.1:8080`; port 0 takes a free one) on a thread of its own, until closed.
+    #[pyo3(signature = (address, *, api_key = None, chat_page = true))]
+    fn serve(&self, address: &str, api_key: Option<String>, chat_page: bool) -> PyResult<Server> {
+        Server::start(Arc::clone(&self.backend), address, api_key, chat_page)
     }
 
     /// Starts a chat completion for the request (`ChatRequest` as JSON text): a [`ChatStream`] that gives its pieces

@@ -9,7 +9,8 @@ Unicode's, and CDLA-Permissive-2.0 for the web's root certificates that the down
 the code and data be passed on) ask that their notices go with copies, compiled ones included, so the wheels and the source archive carry
 this file (pyproject.toml, license-files).
 
-Which crates: those `cargo metadata` reaches from this one through normal dependencies, for any platform. Build
+Which crates: those `cargo metadata` reaches from this one through normal dependencies, for any platform and with
+every feature (Apple silicon's wheel is built with `metal`, the others with `cuda` or neither). Build
 dependencies and procedural macros are left out, since they run while compiling and leave no code in the module. Of a
 crate under a choice of licences the MIT text is taken where it has one (it names the copyright holders, and is
 short), and a NOTICE file is added where a crate has one (tenstok's, for llama.cpp's tables and Unicode's data).
@@ -31,6 +32,33 @@ NOTICES = ["NOTICE", "NOTICE.md", "NOTICE.txt"]
 # Crates published without a licence file, whose repository holds the one that applies: its text, by repository.
 # Any other crate without one stops the script, so that nothing goes out unlicensed by mistake.
 REPOSITORY_LICENCES = {
+    # objc2's LICENSE-MIT.txt, for block2 and the objc2 crates of the Apple GPU wheel (each MIT, or MIT among others; from its main
+    # branch, 2026-12-19).
+    "https://github.com/madsmtm/objc2": """Copyright 2026 Mads Marquart
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.""",
     # windows-rs's license-mit (the crates are MIT OR Apache-2.0; the MIT text is the one taken, as elsewhere here).
     "https://github.com/microsoft/windows-rs": """MIT License
 
@@ -60,7 +88,7 @@ def linked_crates() -> list[dict]:
     """The packages whose code is in the compiled module, but for this one, by name and version."""
     meta = json.loads(
         subprocess.run(
-            ["cargo", "metadata", "--format-version", "1", "--locked"],
+            ["cargo", "metadata", "--format-version", "1", "--locked", "--all-features"],
             cwd=ROOT, check=True, capture_output=True, text=True,
         ).stdout
     )
