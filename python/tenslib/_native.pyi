@@ -1,4 +1,4 @@
-# Type stubs of the compiled module (src/lib.rs, src/tokenizer.rs, src/model.rs, src/server.rs).
+# Type stubs of the compiled module (src/lib.rs, src/tokenizer.rs, src/model.rs, src/server.rs, src/devices.rs).
 
 from os import PathLike
 
@@ -32,6 +32,7 @@ class StreamDecoder:
     def keep(self, ids: list[int]) -> None: ...
 
 def set_errors(general: type, request: type) -> None: ...
+def devices() -> list[tuple[str, str | None, int | None, int | None]]: ...
 def pull(name: str, *, cached_first: bool = True, progress: object | None = None) -> str: ...
 
 class Model:

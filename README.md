@@ -46,6 +46,8 @@ If you've used OpenAI's API you'll recognise it, as requests and replies look th
   made it slower.
 - **Other Python threads keep running** while a model works. Each model does one request at a time, and others wait their turn.
 
+There are short programs to start from in [examples](https://github.com/tenslib/tenslib-python/tree/main/examples).
+
 ## What's in it
 
 | `tenslib.Model(path, ...)` | |
@@ -59,6 +61,7 @@ If you've used OpenAI's API you'll recognise it, as requests and replies look th
 | `serve(host="127.0.0.1", port=8080, *, api_key=None, chat_page=True)` | a running `Server`, with `url`, `wait()` and `close()` |
 | `embed(input, numpy=False, **request)`, `rerank(query, documents)` | vectors, as lists or a NumPy array; documents' scores, most relevant first |
 | `info`, `tokenizer` | what the model is (device, context, warnings); its `Tokenizer` |
+| `tenslib.devices()` | your graphics cards and processor, with the `id` that `device` takes, and their `name`, `memory` and `free` memory in bytes |
 | `Model.pull(name, ...)`, `tenslib.pull(name)` | open by Hub name (the cache first); download (the Hub's latest) |
 
 If you know [tensrun](https://github.com/goldnode/tensrun), most options have the names you're used to:
@@ -115,7 +118,7 @@ random weights. It talks nonsense, but it shows that everything round it works. 
 
 ## Licence
 
-Copyright (c) 2026 Nick Reynolds (goldnode) and contributors.
+Copyright (c) 2026-2027 Nick Reynolds (goldnode) and contributors.
 
 Licensed under either of
 

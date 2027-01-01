@@ -315,6 +315,21 @@ def test_a_model_opens_by_its_hub_name_from_the_cache_without_the_network(tmp_pa
 FOREVER = {"max_tokens": 100000, **LETTERS}
 
 
+def test_a_stream_closed_while_the_prompt_is_read_lets_the_next_in(tiny_model):
+    # Long enough for the engine to look whether the reply is still wanted (four times a second) well before its end.
+    long, model = "A" * 9000, Model(tiny_model, device="cpu", context=16384)
+    began = time.monotonic()
+    model.chat(long, max_tokens=1)
+    whole = time.monotonic() - began
+    stream = model.chat("B" + long, stream=True, max_tokens=1)
+    threading.Timer(0.05, stream.close).start()
+    assert list(stream) == []
+    began = time.monotonic()
+    model.chat("Hello", max_tokens=1)
+    took = time.monotonic() - began
+    assert took < whole / 2, (took, whole)
+
+
 def test_a_stream_closed_from_another_thread_stops(model):
     # A whole reply (until the context is full) measured first, since a fixed timer would race it on a fast machine;
     # the stream is then closed from another thread a tenth of that time in, while this one waits for a piece.
@@ -385,3 +400,27 @@ def test_a_model_file_that_cannot_be_read_is_an_os_error(tmp_path, tiny_model):
     locked.chmod(0)
     with pytest.raises(PermissionError):
         Model(locked, device="cpu")
+
+
+def test_the_devices_and_their_memory(tiny_model):
+    found = tenslib.devices()
+    assert [d.id for d in found].count("cpu") == 1 and found[-1].id == "cpu"
+    for device in found:
+        assert device.name and device.name != "CPU"
+        assert device.memory > 1 << 28 and 0 < device.free <= device.memory
+        assert str(device).startswith(f"{device.id}: {device.name}, ") and str(device).endswith(" GB free)")
+        # Its id is what a model takes, and the first is the one it takes by itself.
+        assert Model(tiny_model, device=device.id, context=64).info["device"].split(":")[0] == device.id.split(":")[0]
+    assert Model(tiny_model, context=64).info["device"].split(":")[0] == found[0].id.split(":")[0]
+
+
+def test_a_device_whose_memory_is_not_known_says_what_it_can():
+    assert str(tenslib.Device("cpu", "Processor", None, None)) == "cpu: Processor"
+
+
+def test_a_macs_free_memory_is_read():
+    from tenslib._devices import _free_pages
+
+    said = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:      10.\nPages active:     5.\nPages inactive:    7.\n"
+    assert _free_pages(said) == 17 * 16384
+    assert _free_pages("") is None

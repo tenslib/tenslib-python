@@ -20,7 +20,8 @@
 //! A chat runs on a thread of its own and hands its pieces over a channel. The caller's thread waits on the channel
 //! with the GIL let go of, a tenth of a second at a time, and looks for Python's signals after each wait and each
 //! piece, so that Ctrl-C stops a reply however fast the pieces come. Stopping (Ctrl-C, `close` from any thread, or a
-//! stream dropped) sets the cancel flag the engine's callback reads; the engine then ends the reply. A download
+//! stream dropped) sets the cancel flag the engine's callback reads, and which it is asked for while it reads a prompt or waits; the
+//! engine then ends the reply. A download
 //! (`pull`) runs the same way: on a thread of its own, its progress handed to the caller's thread, which calls the
 //! callback and looks for signals, and stops the download when either raises.
 //!
@@ -391,7 +392,7 @@ impl Model {
                     sender.send(Event::Piece(out)).is_ok()
                 };
                 let result = caught(
-                    || backend.chat(&request, &mut event),
+                    || backend.chat_while(&request, &|| !stop.load(Ordering::Relaxed), &mut event),
                     |panic| Failure::server(format!("the model failed: {panic}")),
                 );
                 let done = result.map(|reply| {

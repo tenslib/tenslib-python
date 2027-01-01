@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3
+
+- **Fixed:** a reply that's stopped (`close()`, leaving the loop, Ctrl-C) now stops while the model is still reading a long text, too. It used to read all of it first, and the
+  next question waited.
+- `tenslib.devices()` lists the graphics cards and the processor a model can run on, with how much memory each has and how much is free.
+- There are short programs to start from in [examples](https://github.com/tenslib/tenslib-python/tree/main/examples).
+- Built on tenslib 0.6.7: Nemotron Cascade 3's original Hugging Face folder is read right, where it was taken for a model of 4 blocks.
+
 ## 0.2.2
 
 - `Model.embed(texts, numpy=True)` gives the embeddings as a NumPy array of 32-bit numbers, with a row for each text. They're the same numbers as the lists', and
