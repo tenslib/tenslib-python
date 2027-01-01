@@ -35,6 +35,7 @@ If you've used OpenAI's API you'll recognise it, as requests and replies look th
 - **A server for other programs:** `with model.serve(port=8080) as server:` gives them OpenAI's API at `server.url + "/v1"`, and a page to chat on if you open
   `server.url` in a browser. `model.serve().wait()` keeps going until you press Ctrl-C. Only your own computer can reach it unless you say otherwise.
 - **Embeddings and reranking,** with models made for them: `model.embed(["text", ...])` and `model.rerank(query, documents)`.
+  With `numpy=True`, `embed` gives you a NumPy array, which is much quicker to search when there are many.
 - **Downloads** go in the same place as Hugging Face's own tools use, so nothing gets downloaded twice. They carry on if they're cut off, and every file is
   checked. A model you already have opens without going online.
 - **Fast or exact:** fast is the default. `mode="exact"` gives the same reply on every computer, only slower. `"fp4"` reads prompts in 4 bits, on an RTX 50 series card.
@@ -56,7 +57,7 @@ If you've used OpenAI's API you'll recognise it, as requests and replies look th
 | `chat_template`, `thinking`, `id` | a template in place of the model's; whether it reasons unasked; its name in replies |
 | `chat(messages, *, images=(), stream=False, **request)` | a `Reply`, or a `Stream` of `Piece`s whose `reply` is set at its end |
 | `serve(host="127.0.0.1", port=8080, *, api_key=None, chat_page=True)` | a running `Server`, with `url`, `wait()` and `close()` |
-| `embed(input, **request)`, `rerank(query, documents)` | vectors; documents' scores, most relevant first |
+| `embed(input, numpy=False, **request)`, `rerank(query, documents)` | vectors, as lists or a NumPy array; documents' scores, most relevant first |
 | `info`, `tokenizer` | what the model is (device, context, warnings); its `Tokenizer` |
 | `Model.pull(name, ...)`, `tenslib.pull(name)` | open by Hub name (the cache first); download (the Hub's latest) |
 

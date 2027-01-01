@@ -55,7 +55,7 @@ jobs:
           rustc --version
       - name: the wheel, and its tests
         run: |
-          python -m pip install --quiet maturin pytest "tokenizers<1"
+          python -m pip install --quiet maturin pytest numpy "tokenizers<1"
           maturin build --release --out dist
           python -m pip install --no-index --find-links dist tenslib
           python -m pytest -q -rs

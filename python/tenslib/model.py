@@ -24,10 +24,14 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from tenslib import _native
 from tenslib.errors import RequestError, TenslibError
+
+if TYPE_CHECKING:  # it is not needed to run: only who asks for arrays has it
+    from numpy import float32
+    from numpy.typing import NDArray
 
 _native.set_errors(TenslibError, RequestError)
 
@@ -337,17 +341,35 @@ class Model:
         address = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
         return Server(self._native.serve(address, api_key=api_key, chat_page=chat_page))
 
-    def embed(self, input: str | list[str], **request: Any) -> list[list[float]]:
+    @overload
+    def embed(self, input: str | list[str], *, numpy: Literal[False] = False, **request: Any) -> list[list[float]]: ...
+
+    @overload
+    def embed(self, input: str | list[str], *, numpy: Literal[True], **request: Any) -> NDArray[float32]: ...
+
+    def embed(self, input: str | list[str], *, numpy: bool = False, **request: Any) -> list[list[float]] | NDArray[float32]:
         """The embedding of each text, in order (a model that makes embeddings: an encoder, or a model that pools).
-        Other fields of OpenAI's embeddings request (``dimensions``, ...) by their names."""
-        # The embeddings are lists of floats: OpenAI's "float" form. Its "base64" form would be text.
+        With ``numpy=True``, as a NumPy array of 32-bit numbers with a row for each, which takes far less memory and time
+        where there are many (NumPy must be installed). Other fields of OpenAI's embeddings request (``dimensions``, ...)
+        by their names."""
+        # Lists of floats are OpenAI's "float" form. Its "base64" form is the same numbers' bytes as text: an array's.
         if request.get("encoding_format", "float") != "float":
-            raise TypeError(f"encoding_format {request['encoding_format']!r}: embed gives lists of floats (\"float\")")
+            raise TypeError(f"encoding_format {request['encoding_format']!r}: embed gives lists of floats (\"float\"), or an array with numpy=True")
+        if numpy:
+            try:
+                import numpy as np
+            except ImportError:
+                raise ImportError("numpy=True needs NumPy: pip install numpy") from None
         body = dict(request)
         body["input"] = input
-        body["encoding_format"] = "float"
+        body["encoding_format"] = "base64" if numpy else "float"
         data = json.loads(self._native.embed(json.dumps(body)))["data"]
-        return [item["embedding"] for item in sorted(data, key=lambda item: item["index"])]
+        data.sort(key=lambda item: item["index"])
+        if numpy:
+            # (From a bytearray, so that the array may be written to.)
+            values = bytearray().join(base64.b64decode(item["embedding"]) for item in data)
+            return np.frombuffer(values, dtype="<f4").reshape(len(data), -1)
+        return [item["embedding"] for item in data]
 
     def rerank(self, query: str, documents: list[str], *, top_n: int | None = None) -> list[dict[str, Any]]:
         """The documents' relevance to ``query``, most relevant first, for a model made for reranking: each result

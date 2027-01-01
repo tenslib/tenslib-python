@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- `Model.embed(texts, numpy=True)` gives the embeddings as a NumPy array of 32-bit numbers, with a row for each text. They're the same numbers as the lists', and
+  arrive much faster where there are many: 2,000 of 1,024 numbers took 31 ms to turn into Python in place of 750. NumPy is only needed if you ask for this.
+- Built on tenslib 0.6.6: models with 2-bit (Q2_0) weights are much faster in the fast mode, on NVIDIA cards, Macs and processors, and Nemotron models write a little
+  faster on an NVIDIA card. With Q2_0 weights a reply in the fast mode can differ in its wording from 0.2.1's. The exact mode's replies are the same.
+
 ## 0.2.1
 
 Tools with Gemma models, and those made from them:

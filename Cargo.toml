@@ -1,6 +1,6 @@
 [package]
 name = "tenslib-python"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 rust-version = "1.99"
 description = "tenslib for Python: language models run in process (chat, tools, structured output, embeddings), from GGUF files and Hugging Face directories."
@@ -22,7 +22,7 @@ metal = ["tenslib/metal"]
 [dependencies]
 # The models, with downloads from the Hugging Face Hub; the tokenizers are its re-exported tenstok
 # (`tenslib::tokenizer`).
-tenslib = { version = "0.6.5", features = ["hub"] }
+tenslib = { version = "0.6.6", features = ["hub"] }
 # The OpenAI-compatible chat, embeddings and reranking over a tenslib session (the engine `tensrun serve` uses), and
 # the API's types it takes and gives.
 tensserve = { version = "0.5.1" }

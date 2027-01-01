@@ -100,9 +100,10 @@ TINY_TEMPLATE = (
 TINY = {"embd": 32, "blocks": 2, "ff": 64, "heads": 2, "ctx": 2048, "vocab": 257}
 
 
-def tiny_model_bytes(seed: int = 7) -> bytes:
+def tiny_model_bytes(seed: int = 7, pooling: int | None = None) -> bytes:
     """The tiny model as a GGUF file (version 3): F32 tensors (type 0) aligned to 32 bytes. GGUF lists a tensor's
-    sizes innermost first, so a matrix of `rows` outputs over `cols` inputs is [cols, rows]."""
+    sizes innermost first, so a matrix of `rows` outputs over `cols` inputs is [cols, rows]. With `pooling` (1: the mean), a
+    model that makes embeddings."""
     import random
 
     rng = random.Random(seed)
@@ -150,6 +151,8 @@ def tiny_model_bytes(seed: int = 7) -> bytes:
         key("tokenizer.ggml.add_bos_token", 7, struct.pack("<?", False)),
         key("tokenizer.chat_template", 8, _string(TINY_TEMPLATE)),
     ]
+    if pooling is not None:
+        kv.append(key("llama.pooling_type", 4, struct.pack("<I", pooling)))
     infos, blobs, offset = b"", [], 0
     for name, dims in shapes:
         count = 1
@@ -170,4 +173,11 @@ def tiny_model_bytes(seed: int = 7) -> bytes:
 def tiny_model(tmp_path_factory):
     path = tmp_path_factory.mktemp("tiny") / "tiny-llama.gguf"
     path.write_bytes(tiny_model_bytes())
+    return path
+
+
+@pytest.fixture(scope="session")
+def tiny_embedder(tmp_path_factory):
+    path = tmp_path_factory.mktemp("tiny") / "tiny-embedder.gguf"
+    path.write_bytes(tiny_model_bytes(pooling=1))
     return path

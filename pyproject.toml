@@ -30,7 +30,7 @@ Changelog = "https://github.com/tenslib/tenslib-python/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # The tests compare with Hugging Face's tokenizers library where it reads the same file (its 1.0 has another API).
-test = ["pytest", "tokenizers<1"]
+test = ["pytest", "numpy", "tokenizers<1"]
 
 [tool.maturin]
 python-source = "python"

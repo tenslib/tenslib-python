@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 import urllib.error
@@ -347,6 +348,27 @@ def test_ctrl_c_stops_a_whole_reply_while_its_pieces_come(model):
     took = time.monotonic() - began
     assert took < whole / 2, (took, whole)
     assert model.chat("Hello", max_tokens=3, **LETTERS).usage["completion_tokens"] == 3
+
+
+def test_embeddings_are_lists_or_an_array_of_the_same_numbers(tiny_embedder):
+    np = pytest.importorskip("numpy")
+    texts = ["A cat on a mat", "A kitten on a rug", "How to bake bread"]
+    model = Model(tiny_embedder, device="cpu")
+    lists = model.embed(texts)
+    assert [len(row) for row in lists] == [32] * 3 and isinstance(lists[0][0], float)
+    array = model.embed(texts, numpy=True)
+    assert array.shape == (3, 32) and array.dtype == np.float32
+    assert np.array_equal(array, np.array(lists, dtype=np.float32))
+    assert model.embed("A cat on a mat", numpy=True).shape == (1, 32)
+    array *= 2      # it is the program's own, to change
+
+
+def test_an_array_without_numpy_says_what_to_install(tiny_embedder, monkeypatch):
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    model = Model(tiny_embedder, device="cpu")
+    with pytest.raises(ImportError, match="pip install numpy"):
+        model.embed("a", numpy=True)
+    assert len(model.embed("a")[0]) == 32
 
 
 def test_options_and_requests_that_cannot_work_are_refused(model, tiny_model):

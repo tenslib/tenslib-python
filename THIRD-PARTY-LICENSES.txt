@@ -3412,7 +3412,7 @@ SOFTWARE.
 ```
 
 ====================================================================================================
-tenslib 0.6.5
+tenslib 0.6.6
 licence: MIT OR Apache-2.0
 https://github.com/tenslib/tenslib
 ====================================================================================================
@@ -3500,7 +3500,7 @@ a directory gives the hyperparameters transformers would. The code is this libra
 files it follows. The Apache License 2.0 is in LICENSE-APACHE.
 
 ====================================================================================================
-tensmath 0.2.0
+tensmath 0.2.1
 licence: MIT OR Apache-2.0
 https://github.com/tensmath/tensmath
 ====================================================================================================
@@ -3570,7 +3570,7 @@ The decoders in `src/quant/` and the fast products in `src/packing.rs` and `src/
 compute what ggml and llama.cpp compute for the same bytes.
 
 ====================================================================================================
-tensmath-cuda 0.3.2
+tensmath-cuda 0.3.3
 licence: MIT OR Apache-2.0
 https://github.com/tensmath/tensmath-cuda
 ====================================================================================================
@@ -3640,7 +3640,7 @@ The decoders in `src/quant/` and the fast products in `src/packing.rs` and `src/
 compute what ggml and llama.cpp compute for the same bytes.
 
 ====================================================================================================
-tensmath-metal 0.2.1
+tensmath-metal 0.2.2
 licence: MIT OR Apache-2.0
 https://github.com/tensmath/tensmath-metal
 ====================================================================================================
