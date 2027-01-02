@@ -3767,14 +3767,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
-tenstok 0.4.1
+tenstok 0.4.2
 licence: MIT OR Apache-2.0
 https://github.com/tenslib/tenstok
 ====================================================================================================
 
 MIT License
 
-Copyright (c) 2026 Nick Reynolds (goldnode)
+Copyright (c) 2026-2027 Nick Reynolds (goldnode)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

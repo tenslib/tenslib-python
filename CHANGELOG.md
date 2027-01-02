@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.2.3
+## 0.2.4
 
+0.2.3 was not published: this is what changed since 0.2.2.
+
+- **Fixed:** after some emoji, no more of a reply came until it ended, and then a few letters were there twice ("it wasas for everyone"). It happened in every version, depending on the emoji
+  and where in the reply it stood, and the text of a reply that isn't streamed had it too.
 - **Fixed:** a reply that's stopped (`close()`, leaving the loop, Ctrl-C) now stops while the model is still reading a long text, too. It used to read all of it first, and the
   next question waited.
 - `tenslib.devices()` lists the graphics cards and the processor a model can run on, with how much memory each has and how much is free.

@@ -52,6 +52,19 @@ def test_a_reply_is_decoded_as_its_tokens_arrive(model_dir):
     assert tok.decode(ids[:2]) == "h\ufffd"
 
 
+def test_an_emoji_anywhere_in_a_reply_leaves_the_text_after_it_whole(tiny_model):
+    """An emoji of four tokens, at every place the decoder may start again from: up to tenslib-python 0.2.2 no text came
+    after some of them until the reply ended, and then with letters twice."""
+    tok = Tokenizer.open(tiny_model)
+    for before in range(40):
+        text = "m" * before + "\U0001f9a1" + "and Ratty had a lovely picnic by the river, and then went home"
+        ids = tok.encode(text, add_special=False)
+        assert len(ids) == len(text.encode())
+        stream = tok.stream()
+        live = "".join(stream.push(i) for i in ids)
+        assert (live, stream.finish()) == (text, ""), before
+
+
 def test_errors_are_pythons(tmp_path, model_dir):
     with pytest.raises(FileNotFoundError):
         Tokenizer.open(tmp_path / "no-such-file.gguf")

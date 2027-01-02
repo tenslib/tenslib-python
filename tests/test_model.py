@@ -330,6 +330,16 @@ def test_a_stream_closed_while_the_prompt_is_read_lets_the_next_in(tiny_model):
     assert took < whole / 2, (took, whole)
 
 
+def test_an_emoji_in_a_reply_leaves_the_text_after_it_whole(model):
+    """The reply is the grammar's one text. Its emoji is four tokens, and stands where tenslib-python up to 0.2.2 gave
+    the text after it late and with letters twice, in a reply that is not streamed as well."""
+    text = "m" * 14 + "\U0001f9a1" + "and Ratty had a lovely picnic by the river"
+    request = dict(grammar=f'root ::= "{text}"', max_tokens=120, temperature=0)
+    assert model.chat("Hello", **request).content == text
+    pieces = [p.text for p in model.chat("Hello", stream=True, **request)]
+    assert "".join(pieces) == text and len(pieces) > 30
+
+
 def test_a_stream_closed_from_another_thread_stops(model):
     # A whole reply (until the context is full) measured first, since a fixed timer would race it on a fast machine;
     # the stream is then closed from another thread a tenth of that time in, while this one waits for a piece.

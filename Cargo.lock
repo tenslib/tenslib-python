@@ -887,7 +887,7 @@ dependencies = [
 
 [[package]]
 name = "tenslib-python"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "pyo3",
  "serde_json",
@@ -960,9 +960,9 @@ dependencies = [
 
 [[package]]
 name = "tenstok"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e900e1b1a914fa38fa1adfd0172121af19a71098d4b4573a0347eb5f3b30ed7a"
+checksum = "b9ef751a19c0e24d21385113599372d418cb03b84ba4f7bdd40f4df6dcdd87d5"
 dependencies = [
  "fancy-regex",
  "serde_json",
